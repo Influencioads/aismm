@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: smm_tool
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  app:
+    build: .
+    depends_on:
+      - db
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_IMAGE_MODEL: ${OPENAI_IMAGE_MODEL:-gpt-image-2}
+      OPENAI_PLANNER_MODEL: ${OPENAI_PLANNER_MODEL:-gpt-4o-mini}
+      OPENAI_COPY_MODEL: ${OPENAI_COPY_MODEL:-gpt-4o-mini}
+      OPENAI_PROMPT_MODEL: ${OPENAI_PROMPT_MODEL:-gpt-4o-mini}
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/smm_tool?schema=public
+      STORAGE_TYPE: local
+      AUTH_SECRET: ${AUTH_SECRET:-change-me-in-production}
+      SMM_AGENT_CRON_SECRET: ${SMM_AGENT_CRON_SECRET:-change-me-in-production}
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./storage:/app/storage
+
+volumes:
+  postgres_data:

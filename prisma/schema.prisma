@@ -1,0 +1,436 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  EMPLOYEE
+}
+
+enum AssetType {
+  LOGO
+  REFERENCE
+  GENERATED
+}
+
+enum CreativePurpose {
+  META_AD
+  INSTAGRAM_POST
+  FACEBOOK_POST
+  STORY_CREATIVE
+  REAL_ESTATE_AD
+  HEALTHCARE_AD
+  FESTIVAL_POST
+  OFFER_CREATIVE
+  IDEA_TO_IMAGE
+}
+
+enum CreativeTone {
+  PREMIUM
+  LUXURY
+  EMOTIONAL
+  MINIMAL
+  HIGH_CTR
+  CORPORATE
+}
+
+enum IdeationCategory {
+  LOCATION
+  PHONE
+  ORGANIC_POSTING
+  CLAIMS
+  LANGUAGE
+  CTA
+  LOCAL_AREA
+  DISCLAIMER
+  OTHER
+}
+
+enum RuleAppliesTo {
+  ORGANIC
+  AD
+  BOTH
+}
+
+model User {
+  id           String               @id @default(cuid())
+  name         String
+  email        String               @unique
+  passwordHash String
+  role         UserRole             @default(EMPLOYEE)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  generations  CreativeGeneration[]
+  campaigns    Campaign[]
+  googleDisplayBatches GoogleDisplayBatch[]
+  carousels    CarouselBatch[]
+  smmRunsCreated AiSmmAgentRun[]     @relation("SmmAgentRunCreatedBy")
+  smmRunsApproved AiSmmAgentRun[]    @relation("SmmAgentRunApprovedBy")
+}
+
+model Client {
+  id             String               @id @default(cuid())
+  name           String               @unique
+  industry       String
+  active         Boolean              @default(true)
+  logoUrl        String?
+  brandColors    String[]
+  fonts          String[]
+  guidelinesText String?
+  memoryInstructions String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  assets         BrandAsset[]
+  generations    CreativeGeneration[]
+  campaigns      Campaign[]
+  ideationRules  ClientIdeationRule[]
+  googleDisplayBatches GoogleDisplayBatch[]
+  carousels      CarouselBatch[]
+  aiSmmSetting   AiSmmClientSetting?
+  aiSmmRunClients AiSmmRunClient[]
+}
+
+model BrandAsset {
+  id        String    @id @default(cuid())
+  clientId  String
+  client    Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type      AssetType
+  fileName  String
+  filePath  String
+  mimeType  String
+  sizeBytes Int
+  createdAt DateTime  @default(now())
+}
+
+model ClientIdeationRule {
+  id          String            @id @default(cuid())
+  clientId    String
+  client      Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  category    IdeationCategory  @default(OTHER)
+  instruction String
+  required    Boolean           @default(true)
+  appliesTo   RuleAppliesTo     @default(BOTH)
+  active      Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([clientId, active])
+  @@index([category, appliesTo])
+}
+
+model CreativeGeneration {
+  id                String          @id @default(cuid())
+  clientId          String
+  client            Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId            String?
+  user              User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  purpose           CreativePurpose
+  dimension         String
+  tone              CreativeTone
+  headline          String
+  subheadline       String?
+  cta               String?
+  offer             String?
+  extraInstructions String?
+  prompt            String
+  creativeBrief     Json?
+  imageUrl          String?
+  imagePath         String?
+  sourceAssetIds    String[]        @default([])
+  referenceImageCount Int            @default(0)
+  campaignCreative CampaignCreative?
+  costUsd           Decimal         @db.Decimal(10, 4)
+  status            String          @default("completed")
+  errorMessage      String?
+  createdAt         DateTime        @default(now())
+
+  @@index([clientId, createdAt])
+  @@index([purpose, createdAt])
+}
+
+model Campaign {
+  id              String             @id @default(cuid())
+  clientId        String
+  client          Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId          String?
+  user            User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  title           String
+  calendarMode    String             @default("campaign")
+  originalPrompt  String
+  objective       String
+  tone            String
+  startDate       DateTime
+  endDate         DateTime?
+  totalCreatives  Int
+  status          String             @default("planned")
+  controlStatus   String             @default("idle")
+  pausedAt        DateTime?
+  stoppedAt       DateTime?
+  generationStartedAt DateTime?
+  generationFinishedAt DateTime?
+  totalCostUsd    Decimal            @default(0) @db.Decimal(10, 4)
+  strategyPlan    Json?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  creatives       CampaignCreative[]
+  aiSmmRunClient  AiSmmRunClient?
+
+  @@index([clientId, createdAt])
+  @@index([status, createdAt])
+}
+
+model CampaignCreative {
+  id                   String              @id @default(cuid())
+  campaignId           String
+  campaign             Campaign            @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  creativeGenerationId String?             @unique
+  creativeGeneration   CreativeGeneration? @relation(fields: [creativeGenerationId], references: [id], onDelete: SetNull)
+  sortOrder            Int
+  calendarDate         DateTime
+  offerBucket          String
+  treatmentName        String?
+  priceText            String?
+  originalPriceText    String?
+  discountText         String?
+  visualDirection      String?
+  platform             String
+  purpose              String
+  dimension            String
+  funnelStage          String
+  hookAngle            String
+  headline             String
+  subheadline          String?
+  cta                  String?
+  offer                String?
+  caption              String?
+  primaryText          String?
+  aiAdCopy             Json?
+  gptImagePrompt       String?             @db.Text
+  aiWorkflowMeta       Json?
+  organicMeta          Json?
+  assetFormat          String              @default("single_image")
+  carouselSlideCount   Int?
+  carouselPlan         Json?
+  carouselBatchId      String?             @unique
+  carouselBatch        CarouselBatch?      @relation(fields: [carouselBatchId], references: [id], onDelete: SetNull)
+  status               String              @default("planned")
+  errorMessage         String?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  @@index([campaignId, sortOrder])
+  @@index([status, calendarDate])
+}
+
+model CreativeLearningAsset {
+  id          String                    @id @default(cuid())
+  fileName    String
+  filePath    String
+  mimeType    String
+  sizeBytes   Int
+  industry    String
+  platform    String
+  purpose     String
+  notes       String?
+  status      String                    @default("uploaded")
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+  insights    CreativeLearningInsight[]
+}
+
+model CreativeLearningInsight {
+  id          String                @id @default(cuid())
+  assetId     String
+  asset       CreativeLearningAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  analysis    Json
+  visualRules String[]
+  promptRules String[]
+  mistakes    String[]
+  confidence  Decimal               @default(0.70) @db.Decimal(4, 2)
+  createdAt   DateTime              @default(now())
+
+  @@index([assetId, createdAt])
+}
+
+model PlatformCreativeRule {
+  id          String   @id @default(cuid())
+  platform    String
+  purpose     String
+  rule        String
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([platform, purpose, active])
+}
+
+model GoogleDisplayBatch {
+  id             String                  @id @default(cuid())
+  clientId       String
+  client         Client                  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  title          String
+  brief          String
+  objective      String
+  audience       String
+  offer          String?
+  landingPageUrl String?
+  tone           String
+  complianceNotes String?
+  status         String                  @default("generating")
+  strategy       Json?
+  responsiveAssets Json?
+  totalCostUsd   Decimal                 @default(0) @db.Decimal(10, 4)
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+  completedAt    DateTime?
+  creatives      GoogleDisplayCreative[]
+
+  @@index([clientId, createdAt])
+  @@index([status, createdAt])
+}
+
+model GoogleDisplayCreative {
+  id                  String             @id @default(cuid())
+  batchId             String
+  batch               GoogleDisplayBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  sortOrder           Int
+  width               Int
+  height              Int
+  format              String             @default("PNG")
+  angle               String
+  psychology          String
+  headline            String
+  subheadline         String?
+  description         String
+  cta                 String
+  supportingCopy      String?
+  microCopy           String?
+  visualDirection     String
+  imagePrompt         String             @db.Text
+  audienceIntent      String
+  funnelStage         String
+  emotionalTrigger    String
+  conversionReasoning String
+  imageUrl            String?
+  imagePath           String?
+  sourceAssetIds      String[]           @default([])
+  costUsd             Decimal            @default(0) @db.Decimal(10, 4)
+  status              String             @default("planned")
+  errorMessage        String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([batchId, sortOrder])
+  @@index([status, createdAt])
+}
+
+model CarouselBatch {
+  id             String           @id @default(cuid())
+  clientId       String
+  client         Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  topic          String
+  platform       String
+  slideCount     Int
+  contentType    String
+  toneStyle      String
+  status         String           @default("generating")
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  slides         CarouselSlide[]
+  campaignCreative CampaignCreative?
+
+  @@index([clientId, createdAt])
+  @@index([status, createdAt])
+}
+
+model CarouselSlide {
+  id             String        @id @default(cuid())
+  batchId        String
+  batch          CarouselBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  sortOrder      Int
+  slideTitle     String
+  mainCopy       String        @db.Text
+  designInstructions String    @db.Text
+  visualComposition String     @db.Text
+  typographyDirection String
+  colorUsage     String
+  iconSuggestions String
+  imagePrompt    String        @db.Text
+  transitionIdea String
+  imageUrl       String?
+  imagePath      String?
+  costUsd        Decimal       @default(0) @db.Decimal(10, 4)
+  status         String        @default("planned")
+  errorMessage   String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([batchId, sortOrder])
+  @@index([status, createdAt])
+}
+
+model AiSmmClientSetting {
+  id                   String   @id @default(cuid())
+  clientId             String   @unique
+  client               Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  enabled              Boolean  @default(true)
+  monthlyQuantity      Int      @default(30)
+  platforms            String[] @default(["Instagram", "Facebook"])
+  dimensions           String[] @default(["4:5", "1:1"])
+  carouselSlideCount   Int      @default(5)
+  standingOrganicBrief String?  @db.Text
+  engagementLeadGoal   String   @default("Community growth, trust, engagement, and soft leads")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model AiSmmAgentRun {
+  id                   String            @id @default(cuid())
+  contentMonth         String            @unique
+  scheduledFor         DateTime?
+  status               String            @default("drafting")
+  createdByUserId      String?
+  createdByUser        User?             @relation("SmmAgentRunCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  approvedByUserId     String?
+  approvedByUser       User?             @relation("SmmAgentRunApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  approvedAt           DateTime?
+  generationStartedAt  DateTime?
+  generationFinishedAt DateTime?
+  totalCostUsd         Decimal           @default(0) @db.Decimal(10, 4)
+  workflowMeta         Json?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  clients              AiSmmRunClient[]
+
+  @@index([status, createdAt])
+}
+
+model AiSmmRunClient {
+  id                  String          @id @default(cuid())
+  runId               String
+  run                 AiSmmAgentRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  clientId            String
+  client              Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  campaignId          String?         @unique
+  campaign            Campaign?       @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  status              String          @default("planned")
+  skippedReason       String?
+  settingsSnapshot    Json?
+  singleImageCount    Int             @default(0)
+  carouselCount       Int             @default(0)
+  carouselSlideCount  Int             @default(5)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@unique([runId, clientId])
+  @@index([status, createdAt])
+}
